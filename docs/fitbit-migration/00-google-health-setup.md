@@ -31,6 +31,16 @@ APIs & Services → OAuth consent screen (Google Auth Platform):
 - Audience: **External**
 - Contact email: свой
 
+Ссылки на Branding привязаны к имени репозитория и ломаются при переименовании —
+GitHub Pages старый путь не редиректит. После переезда на `health-tracker`
+обновлены 01.11.2026:
+
+- Application home page: `https://demonk03.github.io/health-tracker/`
+- Application privacy policy link: `https://demonk03.github.io/health-tracker/privacy.html`
+
+App name остался `Oura v2`: он совпадает с заголовком внутри `privacy.html`,
+а на consent-экране всё равно показывается client ID.
+
 ## 3. Scopes
 
 Левая панель → **Data Access** → Add or remove scopes. Нужны три:

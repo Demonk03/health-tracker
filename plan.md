@@ -18,13 +18,14 @@
 - [x] Создать GCP-проект, включить `health.googleapis.com`, настроить consent screen
 - [x] Опубликовать политику конфиденциальности — без неё Google не отдаёт production
 - [x] Перевести OAuth-приложение в статус `In production` (иначе refresh token живёт 7 дней)
-- [ ] Создать OAuth client, положить `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET` в `.env`
+- [x] Создать OAuth client, положить `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET` в `.env`
 - [x] Прогнать `google_health_auth.py`, получить refresh token
 - [x] Прогнать `google_health_probe.py`, разобрать `probe_output/`
 - [x] Зафиксировать результат разведки — `docs/fitbit-migration/01-probe-results.md`
-- [ ] Через 8 дней после авторизации проверить, что refresh token жив.
+- [ ] Проверить 04.11.2026, что refresh token жив (8 дней после авторизации 27.10).
       Если `invalid_grant` — значит production-статус не спас и нужен план Б
-      (верификация с CASA либо еженедельная переавторизация)
+      (верификация с CASA либо еженедельная переавторизация).
+      Промежуточно: прогоны 27–31.10 прошли успешно, то есть токен пережил 5 дней
 
 ## Этап 1 — формула скоров
 

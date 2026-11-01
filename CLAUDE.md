@@ -218,7 +218,7 @@ Fitbit Web API отключается 02.11.2026. Замена — Google Health
 |---|---|
 | `google_health_auth.py` | разовый локальный OAuth-флоу, пишет refresh token в `.env` |
 | `google_health_probe.py` | разведка data types, сырые ответы в `probe_output/` (gitignored) |
-| `fitbit_update.py` | ежедневный сбор в `fitbit_logs` и `fitbit_workouts`, workflow `fitbit_update.yml` в 09:00 UTC |
+| `fitbit_update.py` | ежедневный сбор в `fitbit_logs` и `fitbit_workouts`, workflow `fitbit_update.yml`. В cron стоит 09:00 UTC, фактически GitHub запускает в 15:00–16:00 UTC — расписания на бесплатных раннерах стабильно задерживаются. Некритично: каждый прогон перезабирает последние 7 дней |
 | `docs/fitbit-migration/` | инструкция по настройке GCP и находки по API |
 
 Refresh token хранится в `users.google_refresh_token`, в секретах GitHub его нет —
