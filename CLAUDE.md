@@ -1,7 +1,7 @@
 # Oura-v2 — Project Context
 
 ## Obsidian-заметка
-`02 Private_projects/Oura v2.md`
+`02 Private_projects/Трекер здоровья.md`
 
 ---
 
@@ -11,7 +11,11 @@
 
 Поддерживает до 5 независимых пользователей. Регистрация — через Telegram-бот.
 
-**Октябрь 2026: идёт переход с Oura Ring на Google Fitbit Air.** Oura-ветка работает и остаётся. Fitbit-ветка в разработке — план в `plan.md`, контекст API в `docs/fitbit-migration/00-google-health-setup.md`.
+**Переход с Oura Ring на Google Fitbit Air состоялся.** Кольцо не носится, данные Oura обрываются на 16.08.2026 (197 записей). Три Oura-workflow (`update.yml`, `alert_check.yml`, `send_telegram_weekly.yml`) переведены GitHub в `disabled_inactivity`: последний сбор 17.08.2026, последние алерты 20.06.2026. Код Oura-ветки не трогаем, `health_logs` храним как историю.
+
+Актуальная ветка — Fitbit: план в `plan.md`, контекст API в `docs/fitbit-migration/00-google-health-setup.md`. Алерты и weekly по Fitbit пока не включены, ждут собственных скоров (этап 1, конец ноября 2026).
+
+Имя репозитория и папки — историческое, переименования не было.
 
 ---
 

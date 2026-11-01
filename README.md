@@ -6,17 +6,18 @@ Personal health tracker. Collects daily metrics from a wearable, stores them in 
 - Weekly AI-generated digest with trends and patterns
 - Static dashboard on GitHub Pages
 
-> **Migrating from Oura Ring to Fitbit Air (October 2026).**
+> **Migrated from Oura Ring to Fitbit Air.**
 > The Fitbit Web API shut down on 2 November 2026; its replacement is the Google Health API.
-> Collection into `fitbit_logs` is live. Scoring and alerts still run on the Oura side
-> until enough Fitbit history accumulates for personal baselines.
+> Collection into `fitbit_logs` and `fitbit_workouts` is live. The Oura side is dormant:
+> its data is kept as history, its scheduled workflows are disabled. Scoring and alerts
+> are paused until enough Fitbit history accumulates for personal baselines.
 > See `plan.md` and `docs/fitbit-migration/`.
 
 ## Stack
 
 | Layer | Service |
 |---|---|
-| Data sources | Oura Ring API v2, Google Health API |
+| Data sources | Google Health API (active), Oura Ring API v2 (dormant) |
 | Database | Supabase (PostgreSQL) |
 | Bot hosting | Render.com |
 | Automation | GitHub Actions |
