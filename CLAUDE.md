@@ -1,4 +1,4 @@
-# Oura-v2 — Project Context
+# health-tracker — Project Context
 
 ## Obsidian-заметка
 `02 Private_projects/Трекер здоровья.md`
@@ -15,7 +15,15 @@
 
 Актуальная ветка — Fitbit: план в `plan.md`, контекст API в `docs/fitbit-migration/00-google-health-setup.md`. Алерты и weekly по Fitbit пока не включены, ждут собственных скоров (этап 1, конец ноября 2026).
 
-Имя репозитория и папки — историческое, переименования не было.
+Репозиторий и папка переименованы в `health-tracker` 01.11.2026. Исторические имена
+с `oura-v2` остались у внешних сущностей и менять их не надо — они не связаны
+с именем репозитория:
+
+| Сущность | Имя | Где |
+|---|---|---|
+| Сервис Render | `oura-v2.onrender.com` | хостинг бота, прописан в `docs/config.js` и webhook Telegram |
+| Проект Google Cloud | `oura-v2-health` | OAuth-приложение Google Health |
+| OAuth-клиент | `oura-v2-local` | локальная авторизация |
 
 ---
 
@@ -48,7 +56,7 @@ Oura API → update_missing_dates.py (GitHub Actions) → Supabase (health_logs)
 |---|---|
 | Supabase | PostgreSQL: users, health_logs, weekly_summaries |
 | Render.com | Хостинг Flask-бота (`https://oura-v2.onrender.com`) |
-| GitHub Pages | Дашборд (`https://demonk03.github.io/Oura-v2/`) |
+| GitHub Pages | Дашборд (`https://demonk03.github.io/health-tracker/`) |
 | GitHub Actions | Расписание: сбор данных, алерты, weekly |
 | OpenAI GPT-4 | Текст алертов и weekly-дайджестов |
 | Telegram | Бот `@good_morning_oura_bot` |
@@ -255,7 +263,7 @@ Refresh token хранится в `users.google_refresh_token`, в секрет�
 одного занятия приходят разными dataPoint'ами, различать на чтении
 по `recording_method` (`MANUAL` / `PASSIVELY_MEASURED`).
 
-Таблицу читает только Oura-v2. `tennis-coach` живёт в той же базе, но в неё
+Таблицу читает только этот проект. `tennis-coach` живёт в той же базе, но в неё
 не ходит — решение зафиксировано в `plan.md`.
 
 ---

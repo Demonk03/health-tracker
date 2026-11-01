@@ -104,7 +104,7 @@
 ## Отложено
 
 - [ ] Webhook-подписки Google Health вместо ежедневного polling
-- [ ] Регистрация `Oura-v2` в реестре скилла `sync-ticktick` (нет TickTick project ID)
+- [ ] Регистрация `health-tracker` в реестре скилла `sync-ticktick` (нет TickTick project ID)
 
 ## Риски
 

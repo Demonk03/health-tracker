@@ -1,6 +1,6 @@
 # Internal Documentation
 
-Operational reference for setting up and maintaining Oura-v2.
+Operational reference for setting up and maintaining health-tracker.
 
 ---
 
@@ -10,9 +10,9 @@ Operational reference for setting up and maintaining Oura-v2.
 |---|---|---|
 | Supabase | PostgreSQL database | Project URL in `.env` as `SUPABASE_URL` |
 | Render.com | Bot + API hosting | `https://oura-v2.onrender.com` |
-| GitHub Pages | Dashboard frontend | `https://demonk03.github.io/Oura-v2/` |
+| GitHub Pages | Dashboard frontend | `https://demonk03.github.io/health-tracker/` |
 | Telegram | Bot delivery | `@good_morning_oura_bot` |
-| GitHub Actions | Scheduled automation | `Demonk03/Oura-v2` |
+| GitHub Actions | Scheduled automation | `Demonk03/health-tracker` |
 | OpenAI | GPT analysis | Key in `.env` as `OPENAI_API_KEY` |
 
 ---
@@ -245,7 +245,7 @@ All workflows can be triggered manually via `workflow_dispatch` in the Actions t
 
 ## Dashboard — How It Works
 
-**URL:** https://demonk03.github.io/Oura-v2/
+**URL:** https://demonk03.github.io/health-tracker/
 
 Статичный фронтенд на GitHub Pages. Данные получает через Flask API на Render — в Supabase напрямую не ходит.
 

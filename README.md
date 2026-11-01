@@ -1,4 +1,4 @@
-# Oura-v2
+# health-tracker
 
 Personal health tracker. Collects daily metrics from a wearable, stores them in Supabase, and delivers insights via Telegram:
 
@@ -51,7 +51,7 @@ Worth knowing before touching the collector:
 
 ## Dashboard
 
-Available at: https://demonk03.github.io/Oura-v2/
+Available at: https://demonk03.github.io/health-tracker/
 
 - Login via Telegram — no password needed
 - KPI cards: Readiness, Sleep, Activity, Stress with day-over-day trends
@@ -85,4 +85,4 @@ See `docs/internal.md` for the Oura side and `docs/fitbit-migration/00-google-he
 
 ## Privacy
 
-[Privacy policy](https://demonk03.github.io/Oura-v2/privacy.html)
+[Privacy policy](https://demonk03.github.io/health-tracker/privacy.html)
