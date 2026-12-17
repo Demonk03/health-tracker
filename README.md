@@ -8,9 +8,10 @@ Personal health tracker. Collects daily metrics from a wearable, stores them in 
 
 > **Migrated from Oura Ring to Fitbit Air.**
 > The Fitbit Web API shut down on 2 November 2026; its replacement is the Google Health API.
-> Collection into `fitbit_logs` and `fitbit_workouts` is live. The Oura side is dormant:
-> its data is kept as history, its scheduled workflows are disabled. Scoring and alerts
-> are paused until enough Fitbit history accumulates for personal baselines.
+> Collection into `fitbit_logs` and `fitbit_workouts` is live, and composite scores are
+> derived locally since 17 December 2026. Alerts run in shadow mode: they are written
+> to `fitbit_alerts` but nothing is delivered yet. The Oura side is dormant — its data
+> is kept as history, its scheduled workflows are disabled.
 > See `plan.md` and `docs/fitbit-migration/`.
 
 ## Stack
@@ -44,7 +45,8 @@ The dashboard authenticates users via Telegram Login Widget. The backend (Render
 
 Worth knowing before touching the collector:
 
-- **No composite scores.** Sleep score, readiness, cardio load and stress are app-level metrics and are not exposed. They have to be derived from raw signals.
+- **No composite scores.** Sleep score, readiness, cardio load and stress are app-level metrics and are not exposed — the word `readiness` does not appear in the discovery document of either `v4` or `v4beta`. They have to be derived from raw signals; see `docs/fitbit-migration/02-scores.md`.
+- **Sleep needs real aggregation.** A night can arrive split into several sessions, each shorter than an afternoon nap, so "longest session of the day" is not the night. A manually logged night carries a single `ASLEEP` stage instead of sleep stages.
 - **The OAuth app must be "In production".** While in "Testing", Google issues refresh tokens that expire after 7 days, which kills any scheduled job.
 - **Filter activity by data source.** Without `users/me/dataSourceFamilies/google-wearables`, phone step counts are mixed into the series.
 - **Minute-level data types** (`steps`, `distance`, `heart-rate`, …) must be read via `:dailyRollUp`, not `:list`.
@@ -73,7 +75,8 @@ Available at: https://demonk03.github.io/health-tracker/
 | Workflow | Schedule | What it does |
 |---|---|---|
 | Update data | Daily 07:00 UTC | Fetches Oura data for all users |
-| Update Fitbit data | Daily 09:00 UTC | Fetches Google Health data, refetches the last 7 days |
+| Update Fitbit data | Daily 09:00 UTC | Fetches Google Health data, refetches the last 7 days, recomputes scores |
+| Fitbit alerts (shadow) | Daily 09:30 UTC | Evaluates alert rules, writes them to `fitbit_alerts`, sends nothing |
 | Alert check | Daily 07:30 UTC | Checks for metric deviations, sends Telegram alerts |
 | Weekly report | Sunday 21:00 UTC | Sends AI-generated weekly digest |
 

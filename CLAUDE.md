@@ -13,7 +13,9 @@
 
 **Переход с Oura Ring на Google Fitbit Air состоялся.** Кольцо не носится, данные Oura обрываются на 16.08.2026 (197 записей). Три Oura-workflow (`update.yml`, `alert_check.yml`, `send_telegram_weekly.yml`) переведены GitHub в `disabled_inactivity`: последний сбор 17.08.2026, последние алерты 20.06.2026. Код Oura-ветки не трогаем, `health_logs` храним как историю.
 
-Актуальная ветка — Fitbit: план в `plan.md`, контекст API в `docs/fitbit-migration/00-google-health-setup.md`. Алерты и weekly по Fitbit пока не включены, ждут собственных скоров (этап 1, конец ноября 2026).
+Актуальная ветка — Fitbit: план в `plan.md`, контекст API в `docs/fitbit-migration/00-google-health-setup.md`, формула скоров в `docs/fitbit-migration/02-scores.md`.
+
+Скоры считаются с 17.12.2026, алерты работают в теневом режиме: пишутся в `fitbit_alerts`, в Telegram не уходят. Weekly-дайджест по Fitbit пока не включён.
 
 Репозиторий и папка переименованы в `health-tracker` 01.11.2026. Исторические имена
 с `oura-v2` остались у внешних сущностей и менять их не надо — они не связаны
@@ -92,6 +94,11 @@ Oura API → update_missing_dates.py (GitHub Actions) → Supabase (health_logs)
 | `update.yml` | `0 7 * * *` (07:00 UTC) | `update_missing_dates.py` |
 | `alert_check.yml` | `30 7 * * *` (07:30 UTC) | `alert_checker.py` |
 | `send_telegram_weekly.yml` | `0 21 * * 0` (21:00 UTC воскресенье) | `send_telegram_message.py` |
+| `fitbit_update.yml` | `0 9 * * *` (09:00 UTC) | `fitbit_update.py` |
+| `fitbit_alerts.yml` | `30 9 * * *` (09:30 UTC) | `fitbit_alert_checker.py` |
+
+Первые три — Oura, переведены GitHub в `disabled_inactivity`. У `fitbit_alerts.yml`
+в секретах только Supabase: в теневом режиме отправлять нечем и незачем.
 
 Все запускаются через `workflow_dispatch` вручную.
 
@@ -219,7 +226,10 @@ Fitbit Web API отключается 02.11.2026. Замена — Google Health
 | `google_health_auth.py` | разовый локальный OAuth-флоу, пишет refresh token в `.env` |
 | `google_health_probe.py` | разведка data types, сырые ответы в `probe_output/` (gitignored) |
 | `fitbit_update.py` | ежедневный сбор в `fitbit_logs` и `fitbit_workouts`, workflow `fitbit_update.yml`. В cron стоит 09:00 UTC, фактически GitHub запускает в 15:00–16:00 UTC — расписания на бесплатных раннерах стабильно задерживаются. Некритично: каждый прогон перезабирает последние 7 дней |
-| `docs/fitbit-migration/` | инструкция по настройке GCP и находки по API |
+| `fitbit_scores.py` | формула readiness/sleep/activity, общая для сбора, бэкфилла и алертов |
+| `fitbit_alert_checker.py` | правила алертов, workflow `fitbit_alerts.yml` в 09:30 UTC. Теневой режим |
+| `backfill_fitbit.py` | разовый пересчёт истории: сон заново из API, скоры заново из сна. Идемпотентен |
+| `docs/fitbit-migration/` | инструкция по настройке GCP, находки по API, формула скоров |
 
 Refresh token хранится в `users.google_refresh_token`, в секретах GitHub его нет —
 там только `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET`.
@@ -236,7 +246,11 @@ Refresh token хранится в `users.google_refresh_token`, в секрет�
   это app-level метрики Google Health. Доступны сырые: `sleep` (стадии, efficiency),
   `heart-rate-variability`, `daily-resting-heart-rate`, `daily-oxygen-saturation`,
   `daily-respiratory-rate`, `steps`, `active-zone-minutes`, `exercise` и прочие.
-  Скоры считаем сами из медианных baseline
+  Скоры считаем сами — `fitbit_scores.py`.
+  Проверено 17.12.2026 по discovery обеих версий (`?version=v4` и `v4beta`):
+  слова `readiness` нет вовсе, `score` встречается один раз в описании
+  `DailyVO2Max`. Readiness из приложения Fitbit наружу не отдаётся. Не спрашивать
+  об этом API повторно без повода — ответ зафиксирован
 - **OAuth-приложение должно быть `In production`.** В статусе `Testing` refresh token
   истекает через 7 дней, крон умирает с `invalid_grant`
 - `pageSize` для `sleep` и `exercise` — максимум 25, а пагинация у них сломана:
@@ -265,6 +279,38 @@ Refresh token хранится в `users.google_refresh_token`, в секрет�
 
 Таблицу читает только этот проект. `tennis-coach` живёт в той же базе, но в неё
 не ходит — решение зафиксировано в `plan.md`.
+
+### Агрегация сна: две ловушки API
+
+За сутки приходит несколько сессий, и обе очевидные трактовки неверны.
+
+**Стадии берём из `summary.stagesSummary`, а не считаем по массиву `stages`.**
+У ночи, отмеченной в приложении руками, `type: CLASSIC` и единственная стадия
+`ASLEEP` — расчёт «LIGHT плюс DEEP плюс REM» давал по такой ночи ноль сна
+при десяти часах в кровати. Такие ночи не оцениваются вовсе: стадий нет,
+а эффективность у них вырождена в 100%, потому что время сна равно времени
+в кровати по построению.
+
+**Ночь определяется по локальному времени, а не по длительности сессии.**
+Правило «самая длинная сессия — это ночь» ломается на фрагментированной ночи,
+где каждый кусок короче дневного сна. Сейчас дневной сон — это сессия, целиком
+уложившаяся в окно 11:00–20:00 (`NAP_WINDOW`), всё остальное суммируется в ночь.
+Сессия, закончившаяся после 20:00, относится к следующей дате: это начало
+только что начавшейся ночи.
+
+Из второго следует, что `collect_sleep` запрашивает на день больше, чем окно
+сбора, и отфильтровывает лишнее — иначе ночь на границе окна недосчитает
+начало и перезапишет правильную запись огрызком.
+
+### Таблица `fitbit_alerts`
+
+Журнал срабатываний, UNIQUE по (`user_id`, `date`, `rule`). Заведён ради
+теневого режима: правила считаются с первого дня, а `shadow = true` означает,
+что в Telegram ничего не ушло. Пороги выведены из бэктеста на 54 днях, то есть
+на бедной статистике, и проверяются наблюдением.
+
+Снимать теневой режим — флагом `--send`, он намеренно заглушён до разбора
+накопленного периода.
 
 ---
 

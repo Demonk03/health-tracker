@@ -110,6 +110,30 @@ def upsert_fitbit_workouts(user_id: str, rows: list[dict]) -> int:
     return len(data)
 
 
+def upsert_fitbit_alert(user_id: str, date: str, rule: str, details: dict,
+                        shadow: bool = True) -> None:
+    """Журнал срабатываний. Конфликт по (user_id, date, rule): ежедневный
+    прогон пересчитывает последние дни заново и не должен плодить дубли."""
+    client = get_client()
+    data = {"user_id": user_id, "date": date, "rule": rule,
+            "details": details, "shadow": shadow}
+    client.table("fitbit_alerts").upsert(data, on_conflict="user_id,date,rule").execute()
+
+
+def get_fitbit_alerts(user_id: str, days: int = 30) -> list[dict]:
+    start_date = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
+    client = get_client()
+    response = (
+        client.table("fitbit_alerts")
+        .select("*")
+        .eq("user_id", user_id)
+        .gte("date", start_date)
+        .order("date")
+        .execute()
+    )
+    return response.data
+
+
 def get_fitbit_logs(user_id: str, days: int = 30) -> list[dict]:
     start_date = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
     client = get_client()

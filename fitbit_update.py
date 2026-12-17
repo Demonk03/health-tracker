@@ -19,6 +19,7 @@ from collections import defaultdict
 from datetime import date as date_cls, datetime, timedelta, timezone
 
 import db
+import fitbit_scores
 from google_health_auth import load_env
 
 load_env()
@@ -112,10 +113,37 @@ def _exercise_day(pt: dict) -> str:
     return _civil_date(iv["startTime"], iv.get("startUtcOffset")) if iv.get("startTime") else ""
 
 
+def _civil_dt(iso_time: str, utc_offset: str) -> datetime:
+    """Локальное время пользователя как naive datetime. Смещение — '10800s'."""
+    t = datetime.fromisoformat(iso_time.replace("Z", "+00:00"))
+    seconds = int((utc_offset or "0s").rstrip("s"))
+    return (t.astimezone(timezone.utc) + timedelta(seconds=seconds)).replace(tzinfo=None)
+
+
+# Ночь считается по локальному времени: сон, целиком уложившийся в дневное окно,
+# это дневной сон, всё остальное — фрагменты ночи.
+NAP_WINDOW = (11, 20)
+
+
 def _sleep_day(pt: dict) -> str:
-    """Запись относится к дате пробуждения."""
+    """Запись относится к дате пробуждения, но вечерний кусок принадлежит
+    ночи, которая только началась, то есть следующему дню. Без этой поправки
+    сон, прерванный около полуночи, разъезжается по двум датам."""
     iv = ((pt.get("sleep") or {}).get("interval")) or {}
-    return _civil_date(iv["endTime"], iv.get("endUtcOffset")) if iv.get("endTime") else ""
+    if not iv.get("endTime"):
+        return ""
+    end = _civil_dt(iv["endTime"], iv.get("endUtcOffset"))
+    if end.hour >= NAP_WINDOW[1]:
+        return (end.date() + timedelta(days=1)).isoformat()
+    return end.date().isoformat()
+
+
+def _is_nap(sleep: dict) -> bool:
+    iv = sleep.get("interval") or {}
+    start = _civil_dt(iv["startTime"], iv.get("startUtcOffset"))
+    end = _civil_dt(iv["endTime"], iv.get("endUtcOffset"))
+    lo, hi = NAP_WINDOW
+    return start.date() == end.date() and start.hour >= lo and end.hour < hi
 
 
 def fetch_daily_rollup(token: str, data_type: str, start: date_cls, end: date_cls) -> list:
@@ -137,9 +165,7 @@ def _date(d: dict) -> str:
 
 def _civil_date(iso_time: str, utc_offset: str) -> str:
     """Дата в локальном времени пользователя. Смещение приходит как '10800s'."""
-    t = datetime.fromisoformat(iso_time.replace("Z", "+00:00"))
-    seconds = int((utc_offset or "0s").rstrip("s"))
-    return (t.astimezone(timezone.utc) + timedelta(seconds=seconds)).date().isoformat()
+    return _civil_dt(iso_time, utc_offset).date().isoformat()
 
 
 def _int(v):
@@ -246,44 +272,86 @@ def collect_rollups(token: str, start: date_cls, end: date_cls) -> dict:
     return out
 
 
+def _session_duration(s: dict) -> float:
+    iv = s["interval"]
+    start = datetime.fromisoformat(iv["startTime"].replace("Z", "+00:00"))
+    end = datetime.fromisoformat(iv["endTime"].replace("Z", "+00:00"))
+    return (end - start).total_seconds()
+
+
+def _stage_seconds(sleep: dict) -> dict:
+    """Минуты по стадиям из summary.stagesSummary. Своя сумма по массиву stages
+    годится не всегда: у ручной отметки (type CLASSIC) единственная стадия
+    называется ASLEEP, и расчёт «LIGHT плюс DEEP плюс REM» давал по такой ночи
+    ноль сна при десяти часах в кровати."""
+    summary = sleep.get("summary") or {}
+    out = defaultdict(int)
+    rows = summary.get("stagesSummary") or []
+    if rows:
+        for row in rows:
+            out[row["type"]] += int(float(row["minutes"])) * 60
+        return out
+    for st in sleep.get("stages") or []:
+        start = datetime.fromisoformat(st["startTime"].replace("Z", "+00:00"))
+        end = datetime.fromisoformat(st["endTime"].replace("Z", "+00:00"))
+        out[st["type"]] += int((end - start).total_seconds())
+    return out
+
+
 def collect_sleep(token: str, days: set) -> dict:
-    """За сутки может быть несколько записей: основная ночь плюс дневной сон.
-    Самая длинная идёт в основные поля, остальные считаются как naps.
-    Запись относится к дате пробуждения."""
+    """За сутки приходит несколько записей, и «самая длинная из них — ночь»
+    неверно: ночь бывает разрезана на фрагменты, каждый из которых короче
+    дневного сна. Ночь собирается как сумма всех сессий, не попавших
+    в дневное окно, дневной сон — остальное."""
+    # Вечерний фрагмент относится к следующей дате, поэтому для первого дня окна
+    # нужен запрос за день до него — иначе ночь на границе окна недосчитает
+    # начало и перезапишет уже правильную запись огрызком.
+    probe = set(days)
+    if days:
+        probe.add((date_cls.fromisoformat(min(days)) - timedelta(days=1)).isoformat())
+
     by_day = defaultdict(list)
-    for pt in fetch_sessions(token, "sleep", days, "civil_end_time"):
+    for pt in fetch_sessions(token, "sleep", probe, "civil_end_time"):
         by_day[_sleep_day(pt)].append(pt["sleep"])
 
     out = {}
     for d, sessions in by_day.items():
-        def duration(s):
-            iv = s["interval"]
-            start = datetime.fromisoformat(iv["startTime"].replace("Z", "+00:00"))
-            end = datetime.fromisoformat(iv["endTime"].replace("Z", "+00:00"))
-            return (end - start).total_seconds()
+        if d not in days:
+            continue
+        naps = [s for s in sessions if _is_nap(s)]
+        night = sorted((s for s in sessions if not _is_nap(s)),
+                       key=lambda s: s["interval"]["startTime"])
+        if not night:
+            # Спал только днём: ночных полей нет, но дневной сон фиксируем.
+            out[d] = {
+                "nap_count": len(naps),
+                "nap_duration": int(sum(_session_duration(n) for n in naps)),
+            }
+            continue
 
-        sessions.sort(key=duration, reverse=True)
-        main, naps = sessions[0], sessions[1:]
-        iv = main["interval"]
         stages = defaultdict(int)
-        for st in main.get("stages") or []:
-            start = datetime.fromisoformat(st["startTime"].replace("Z", "+00:00"))
-            end = datetime.fromisoformat(st["endTime"].replace("Z", "+00:00"))
-            stages[st["type"]] += int((end - start).total_seconds())
+        in_bed = 0
+        for s in night:
+            in_bed += int(_session_duration(s))
+            for stage, seconds in _stage_seconds(s).items():
+                stages[stage] += seconds
 
-        in_bed = int(duration(main))
-        asleep = stages["LIGHT"] + stages["DEEP"] + stages["REM"]
+        staged = stages["LIGHT"] + stages["DEEP"] + stages["REM"]
+        # ASLEEP приходит вместо стадий у ручных отметок: сон известен,
+        # разбивка по стадиям — нет, поэтому доли считать не из чего.
+        asleep = staged + stages["ASLEEP"]
+        has_stages = staged > 0
         out[d] = {
-            "sleep_start": iv["startTime"],
-            "sleep_end": iv["endTime"],
+            "sleep_start": night[0]["interval"]["startTime"],
+            "sleep_end": night[-1]["interval"]["endTime"],
             "time_in_bed": in_bed,
             "total_sleep_duration": asleep,
             "awake_time": stages["AWAKE"],
-            "light_sleep_duration": stages["LIGHT"],
-            "deep_sleep_duration": stages["DEEP"],
-            "rem_sleep_duration": stages["REM"],
+            "light_sleep_duration": stages["LIGHT"] if has_stages else None,
+            "deep_sleep_duration": stages["DEEP"] if has_stages else None,
+            "rem_sleep_duration": stages["REM"] if has_stages else None,
             "nap_count": len(naps),
-            "nap_duration": int(sum(duration(n) for n in naps)),
+            "nap_duration": int(sum(_session_duration(n) for n in naps)),
         }
     return out
 
@@ -376,7 +444,29 @@ def run_for_user(user: dict, window_days: int) -> int:
         db.upsert_fitbit_log(user["id"], d, fields)
         written += 1
         print(f"  {d}: {len(fields)} полей")
+
+    _write_scores(user["id"], set(merged))
     return written
+
+
+def _write_scores(user_id: str, days: set) -> None:
+    """Скоры считаются после записи сырых метрик и отдельным проходом:
+    baseline берётся из истории на WINDOW дней назад, а она в окно сбора
+    не попадает. Пересчитываются все дни окна — Google досчитывает HRV
+    и температуру задним числом, и вчерашний скор к утру меняется."""
+    history_days = fitbit_scores.WINDOW + len(days) + 1
+    rows = db.get_fitbit_logs(user_id, days=history_days)
+    if not rows:
+        return
+
+    for date, score in fitbit_scores.compute(rows, dates=days).items():
+        db.upsert_fitbit_log(user_id, date, {
+            "readiness_score": score["readiness_score"],
+            "sleep_score": score["sleep_score"],
+            "activity_score": score["activity_score"],
+            "readiness_partial": score["readiness_partial"],
+        })
+    print(f"  скоры пересчитаны: {len(days)} дней")
 
 
 def main():
